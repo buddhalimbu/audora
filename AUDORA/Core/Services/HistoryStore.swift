@@ -10,6 +10,8 @@ final class HistoryStore {
     private var context: ModelContext { container.mainContext }
 
     init(inMemory: Bool = false) {
+        // On the first launch this folder doesn’t exist yet.
+        try? FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
         let schema = Schema([ConversionRecord.self])
         if let stored = try? ModelContainer(
             for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: inMemory)) {

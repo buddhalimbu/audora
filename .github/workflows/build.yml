@@ -73,7 +73,17 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild test -project Audora.xcodeproj -scheme Audora -destination "id=$SIM" \
-            -only-testing:AudoraTests CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log | grep -E "error:|Test Case.*(passed|failed)|AUDORA-MEMORY|TEST (SUCC|FAIL)|Executed"
+            -only-testing:AudoraTests CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log | grep -E "error:|Test Case.*(passed|failed)|AUDORA-[A-Z]+|TEST (SUCC|FAIL)|Executed"
+      - name: Check the converted files with FFmpeg
+        if: always()
+        run: |
+          brew list ffmpeg >/dev/null 2>&1 || brew install -q ffmpeg >/dev/null
+          for f in /tmp/audora-out/*; do
+            info=$(ffprobe -v error -show_entries format=format_name,duration:stream=codec_name,sample_rate,channels,bit_rate -of default=nk=1:nw=1 "$f" | paste -sd' ' -)
+            ffmpeg -v error -i "$f" -f null - 2>/tmp/err && state=decodes || state=BROKEN
+            [ -s /tmp/err ] && state="$state: $(head -1 /tmp/err)"
+            echo "PROBE $(basename "$f"): $info $state"
+          done
       - name: Screen tests
         if: always()
         run: |

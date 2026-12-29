@@ -93,6 +93,7 @@ final class QueueTests: XCTestCase {
             ConversionJob(item: try await self.imported("clip.mp4"), settings: .init(format: $0), outputName: $0.name)
         })
         try await waitForQueue()
+        for job in queue.jobs { if case .failed(let problem) = job.state { XCTFail("\(job.outputName): \(problem)") } }
         XCTAssertEqual(library.files.count, AudioFormat.allCases.count)
         for file in library.files {
             player.play(file, in: library.files)

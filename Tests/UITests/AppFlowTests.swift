@@ -111,7 +111,7 @@ final class AppFlowTests: XCTestCase {
         let video = app.images.matching(NSPredicate(format: "label BEGINSWITH[c] 'Video'")).firstMatch
         XCTAssertTrue(video.waitForExistence(timeout: 40), app.debugDescription)
         snap("22-photos-picker")
-        video.tap()
+        video.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let add = app.buttons["Add"].firstMatch
         if add.waitForExistence(timeout: 3) { add.tap() }
         XCTAssertTrue(app.buttons["convert"].waitForExistence(timeout: 60))

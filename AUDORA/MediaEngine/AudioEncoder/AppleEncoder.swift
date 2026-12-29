@@ -13,7 +13,10 @@ final class AppleEncoder: AudioFileEncoder {
         var target = Self.description(format, resolved)
         let created = ExtAudioFileCreateWithURL(
             url as CFURL, format.fileTypeID, &target, nil, AudioFileFlags.eraseFile.rawValue, &file)
-        guard created == noErr, let file else { throw AudoraError.encoderUnavailable(format.name) }
+        guard created == noErr, let file else {
+            Self.log("create", created, format, resolved)
+            throw AudoraError.encoderUnavailable(format.name)
+        }
 
         if format.isCompressed {
             // The software codec keeps working in the background and next to playback.
@@ -26,10 +29,10 @@ final class AppleEncoder: AudioFileEncoder {
             mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
             mBytesPerPacket: bytes, mFramesPerPacket: 1, mBytesPerFrame: bytes,
             mChannelsPerFrame: UInt32(channels), mBitsPerChannel: 32, mReserved: 0)
-        try check(ExtAudioFileSetProperty(
+        try check("client format", ExtAudioFileSetProperty(
             file, kExtAudioFileProperty_ClientDataFormat,
-            UInt32(MemoryLayout<AudioStreamBasicDescription>.size), &client))
-        if format.isCompressed { try setBitrate(resolved.bitrate, quality: quality, on: file) }
+            UInt32(MemoryLayout<AudioStreamBasicDescription>.size), &client), resolved)
+        if format.isCompressed { try setBitrate(resolved, quality: quality, on: file) }
     }
 
     deinit { if let file { ExtAudioFileDispose(file) } }
@@ -51,14 +54,22 @@ final class AppleEncoder: AudioFileEncoder {
         }
     }
 
-    private func check(_ status: OSStatus) throws {
-        if status != noErr { throw AudoraError.encoderUnavailable(format.name) }
+    private func check(_ step: String, _ status: OSStatus, _ resolved: ConversionSettings.Resolved) throws {
+        guard status != noErr else { return }
+        Self.log(step, status, format, resolved)
+        throw AudoraError.encoderUnavailable(format.name)
     }
 
-    private func setBitrate(_ kbps: Int, quality: EncodeQuality, on file: ExtAudioFileRef) throws {
+    private static func log(_ step: String, _ status: OSStatus, _ format: AudioFormat, _ r: ConversionSettings.Resolved) {
+        #if DEBUG
+        print("AUDORA-ENCODER \(format.name) \(step) failed: \(status), \(r)")
+        #endif
+    }
+
+    private func setBitrate(_ resolved: ConversionSettings.Resolved, quality: EncodeQuality, on file: ExtAudioFileRef) throws {
         var converter: AudioConverterRef?
         var size = UInt32(MemoryLayout<AudioConverterRef?>.size)
-        try check(ExtAudioFileGetProperty(file, kExtAudioFileProperty_AudioConverter, &size, &converter))
+        try check("converter", ExtAudioFileGetProperty(file, kExtAudioFileProperty_AudioConverter, &size, &converter), resolved)
         guard let converter else { throw AudoraError.encoderUnavailable(format.name) }
         var level: UInt32
         switch quality {
@@ -67,14 +78,14 @@ final class AppleEncoder: AudioFileEncoder {
         case .best: level = UInt32(kAudioConverterQuality_High)
         }
         AudioConverterSetProperty(converter, kAudioConverterCodecQuality, 4, &level)
-        var bits = UInt32(kbps * 1000)
-        try check(AudioConverterSetProperty(converter, kAudioConverterEncodeBitRate, 4, &bits))
+        var bits = UInt32(resolved.bitrate * 1000)
+        try check("bitrate", AudioConverterSetProperty(converter, kAudioConverterEncodeBitRate, 4, &bits), resolved)
         // Tells the file that the converter’s settings changed.
         var config: CFArray?
-        try check(withUnsafePointer(to: &config) {
+        try check("config", withUnsafePointer(to: &config) {
             ExtAudioFileSetProperty(file, kExtAudioFileProperty_ConverterConfig,
                                     UInt32(MemoryLayout<CFArray?>.size), $0)
-        })
+        }, resolved)
     }
 
     private static func description(_ format: AudioFormat, _ r: ConversionSettings.Resolved) -> AudioStreamBasicDescription {
