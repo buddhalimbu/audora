@@ -79,12 +79,12 @@ jobs:
       - name: Check the converted files with FFmpeg
         if: always()
         run: |
-          brew list ffmpeg >/dev/null 2>&1 || brew install -q ffmpeg >/dev/null
+          python3 -m venv /tmp/venv && /tmp/venv/bin/pip install -q imageio-ffmpeg
+          FF=$(/tmp/venv/bin/python -c "import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())")
           for f in /tmp/audora-out/*; do
-            info=$(ffprobe -v error -show_entries format=format_name,duration:stream=codec_name,sample_rate,channels,bit_rate -of default=nk=1:nw=1 "$f" | paste -sd' ' -)
-            ffmpeg -v error -i "$f" -f null - 2>/tmp/err && state=decodes || state=BROKEN
-            [ -s /tmp/err ] && state="$state: $(head -1 /tmp/err)"
-            echo "PROBE $(basename "$f"): $info $state"
+            "$FF" -hide_banner -i "$f" -f null - >/tmp/log 2>&1 && state=decodes || state=BROKEN
+            grep -qiE "error|invalid" /tmp/log && state="$state-WITH-ERRORS"
+            echo "PROBE $(basename "$f"): $(grep -m1 -oE "Input #0, [^ ]+" /tmp/log) $(grep -m1 -oE "Duration: [0-9:.]+" /tmp/log) $(grep -m1 -oE "Audio: .*" /tmp/log) $state"
           done
       - name: Screen tests
         if: always()
