@@ -26,7 +26,12 @@ enum OutputVerifier {
         }
         let type = try read(kAudioFilePropertyFileFormat, AudioFileTypeID(0))
         let format = try read(kAudioFilePropertyDataFormat, AudioStreamBasicDescription())
-        let duration = try read(kAudioFilePropertyEstimatedDuration, Float64(0))
+        var duration = try read(kAudioFilePropertyEstimatedDuration, Float64(0))
+        // Counting packets is exact. The estimate can be far off for raw AAC.
+        if format.mFramesPerPacket > 1, format.mSampleRate > 0,
+           let packets = try? read(kAudioFilePropertyAudioDataPacketCount, UInt64(0)), packets > 0 {
+            duration = Double(packets) * Double(format.mFramesPerPacket) / format.mSampleRate
+        }
         return Report(fileType: type, codec: format.mFormatID, sampleRate: format.mSampleRate,
                       channels: Int(format.mChannelsPerFrame), duration: duration)
     }

@@ -45,9 +45,7 @@ enum AudioFormat: String, CaseIterable, Identifiable, Codable, Sendable {
     func bitrates(sampleRate: Double, channels: Int) -> [Int] {
         switch self {
         case .mp3: return [128, 192, 256, 320]
-        case .m4a, .aac:
-            if channels == 1 { return [64, 96, 128] }
-            return sampleRate < 44_100 ? [96, 128, 192] : [96, 128, 192, 256, 320]
+        case .m4a, .aac: return AACCapabilities.bitrates(sampleRate: sampleRate, channels: channels)
         case .wav, .aiff, .caf: return []
         }
     }

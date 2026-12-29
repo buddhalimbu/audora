@@ -33,7 +33,9 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(settings.resolved(sourceRate: 96_000, sourceChannels: 1).sampleRate, 48_000)
         settings.format = .m4a
         settings.channels = .mono
-        XCTAssertEqual(settings.resolved(sourceRate: 48_000, sourceChannels: 2).bitrate, 128)
+        let mono = settings.resolved(sourceRate: 48_000, sourceChannels: 2)
+        XCTAssertEqual(mono.bitrate, AudioFormat.m4a.bitrates(sampleRate: 48_000, channels: 1).last)
+        XCTAssertTrue(AudioFormat.m4a.bitrates(sampleRate: 44_100, channels: 2).contains(256))
         settings.format = .wav
         XCTAssertEqual(settings.resolved(sourceRate: 96_000, sourceChannels: 2).sampleRate, 96_000)
     }
