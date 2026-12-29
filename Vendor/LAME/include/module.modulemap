@@ -1,0 +1,4 @@
+framework module LAMEEncoder {
+    header "lame.h"
+    export *
+}

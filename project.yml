@@ -1,0 +1,105 @@
+name: Audora
+options:
+  bundleIdPrefix: com.buddhalimbu
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    CODE_SIGN_STYLE: Automatic
+targets:
+  LAMEEncoder:
+    type: framework
+    platform: iOS
+    sources:
+      - path: Vendor/LAME/libmp3lame
+        headerVisibility: project
+      - path: Vendor/LAME/config.h
+        headerVisibility: project
+      - path: Vendor/LAME/include/lame.h
+        headerVisibility: public
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.buddhalimbu.audora.LAMEEncoder
+        GENERATE_INFOPLIST_FILE: YES
+        MARKETING_VERSION: "3.100"
+        DEFINES_MODULE: YES
+        MODULEMAP_FILE: Vendor/LAME/include/module.modulemap
+        USE_HEADERMAP: NO
+        HEADER_SEARCH_PATHS: ["$(SRCROOT)/Vendor/LAME", "$(SRCROOT)/Vendor/LAME/include", "$(SRCROOT)/Vendor/LAME/libmp3lame"]
+        GCC_PREPROCESSOR_DEFINITIONS: ["$(inherited)", "HAVE_CONFIG_H=1"]
+        GCC_WARN_INHIBIT_ALL_WARNINGS: YES
+        GCC_OPTIMIZATION_LEVEL: "2"
+        SKIP_INSTALL: YES
+  Audora:
+    type: application
+    platform: iOS
+    sources:
+      - path: AUDORA
+      - path: Vendor/LAME/license/COPYING
+        buildPhase: resources
+    dependencies:
+      - target: LAMEEncoder
+        embed: true
+    info:
+      path: AUDORA/Resources/Info.plist
+      properties:
+        CFBundleDisplayName: AUDORA
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+          UIImageName: LaunchLogo
+        UIBackgroundModes: [audio]
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        ITSAppUsesNonExemptEncryption: false
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Video or audio
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.movie, public.audio]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.buddhalimbu.audora
+        PRODUCT_NAME: Audora
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+  AudoraTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - Tests/UnitTests
+      - Tests/IntegrationTests
+      - path: Tests/Fixtures
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - target: Audora
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+  AudoraUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests/UITests]
+    dependencies:
+      - target: Audora
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Audora:
+    build:
+      targets:
+        Audora: all
+    test:
+      targets: [AudoraTests, AudoraUITests]
+    archive:
+      config: Release

@@ -1,0 +1,94 @@
+name: Build AUDORA
+
+on:
+  push:
+    branches: [main, "build/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    name: Unsigned IPA
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate the Xcode project
+        run: |
+          xcodebuild -version
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          xcodegen generate
+      - name: Archive (Release, unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild archive -project Audora.xcodeproj -scheme Audora -configuration Release \
+            -destination "generic/platform=iOS" -archivePath build/Audora.xcarchive \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" 2>&1 | tee build-ipa.log | grep -E "error:|warning: .*\.swift|\.swift:.*warning|ARCHIVE" || true
+          test -d build/Audora.xcarchive/Products/Applications/Audora.app || { tail -60 build-ipa.log; exit 1; }
+      - name: Package
+        run: |
+          mkdir -p build/Payload
+          cp -R build/Audora.xcarchive/Products/Applications/Audora.app build/Payload/
+          (cd build && zip -qry AUDORA.ipa Payload)
+          lipo -info build/Payload/Audora.app/Audora build/Payload/Audora.app/Frameworks/LAMEEncoder.framework/LAMEEncoder
+          ls -la build/AUDORA.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AUDORA-ipa
+          path: build/AUDORA.ipa
+          if-no-files-found: error
+
+  test:
+    name: Tests
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      TEST_RUNNER_AUDORA_FIXTURES: ${{ github.workspace }}/Tests/Fixtures
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate the Xcode project
+        run: |
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          xcodegen generate
+      - name: Start a simulator
+        run: |
+          ID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          p=[(k,x) for k in sorted(d,reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')]
+          print((next((x for k,x in p if 'Pro' in x['name'] and 'Max' not in x['name']),p[0][1]))['udid'])")
+          echo "SIM=$ID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$ID" || true
+          xcrun simctl bootstatus "$ID" -b
+          xcrun simctl addmedia "$ID" Tests/Fixtures/clip.mov
+      - name: Conversion tests
+        run: |
+          set -o pipefail
+          xcodebuild test -project Audora.xcodeproj -scheme Audora -destination "id=$SIM" \
+            -only-testing:AudoraTests CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log | grep -E "error:|Test Case.*(passed|failed)|AUDORA-MEMORY|TEST (SUCC|FAIL)|Executed"
+      - name: Screen tests
+        if: always()
+        run: |
+          set -o pipefail
+          xcodebuild test -project Audora.xcodeproj -scheme Audora -destination "id=$SIM" \
+            -only-testing:AudoraUITests 2>&1 | tee uitest.log | grep -E "error:|Test Case.*(passed|failed)|TEST (SUCC|FAIL)|Executed"
+      - name: Collect results
+        if: always()
+        run: |
+          mkdir -p results/shots
+          cp -R /tmp/audora-out results/audio 2>/dev/null || true
+          for f in /tmp/audora-shots/*.png; do sips -Z 1100 "$f" --out results/shots/ >/dev/null 2>&1 || true; done
+          cp test.log uitest.log results/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: results
