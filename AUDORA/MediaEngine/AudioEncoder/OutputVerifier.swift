@@ -20,7 +20,8 @@ enum OutputVerifier {
         func read<T>(_ property: AudioFilePropertyID, _ value: T) throws -> T {
             var value = value
             var size = UInt32(MemoryLayout<T>.size)
-            guard AudioFileGetProperty(file, property, &size, &value) == noErr else { throw AudoraError.invalidMedia }
+            let status = withUnsafeMutablePointer(to: &value) { AudioFileGetProperty(file, property, &size, $0) }
+            guard status == noErr else { throw AudoraError.invalidMedia }
             return value
         }
         let type = try read(kAudioFilePropertyFileFormat, AudioFileTypeID(0))
